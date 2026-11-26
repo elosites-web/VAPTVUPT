@@ -1097,3 +1097,39 @@ test('Mobile drawer Ver telefones link anchors directly to /contato#telefones wi
   );
 });
 
+test('OpenGraph and social share metadata reference existing 1200x630 /og-image.png on https://vaptvuptremocoes.netlify.app/', () => {
+  const ogImagePath = path.resolve(process.cwd(), 'public/og-image.png');
+  assert.equal(fs.existsSync(ogImagePath), true, 'public/og-image.png must exist');
+  const buf = fs.readFileSync(ogImagePath);
+  assert.ok(buf.length > 0, 'public/og-image.png must not be empty');
+  assert.equal(buf.readUInt32BE(16), 1200, 'og-image.png width must be 1200px');
+  assert.equal(buf.readUInt32BE(20), 630, 'og-image.png height must be 630px');
+
+  const indexHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf-8');
+  assert.equal(
+    indexHtml.includes('vaptvuptremocao.com.br'),
+    false,
+    'index.html must not contain old vaptvuptremocao.com.br references'
+  );
+  assert.equal(
+    indexHtml.includes('https://vaptvuptremocoes.netlify.app/og-image.png'),
+    true,
+    'index.html must reference https://vaptvuptremocoes.netlify.app/og-image.png'
+  );
+  assert.equal(
+    indexHtml.includes('<link rel="canonical" href="https://vaptvuptremocoes.netlify.app/" />'),
+    true,
+    'index.html canonical must match deploy URL'
+  );
+  assert.equal(
+    indexHtml.includes('<meta property="og:url" content="https://vaptvuptremocoes.netlify.app/" />'),
+    true,
+    'index.html og:url must match deploy URL'
+  );
+  assert.equal(
+    indexHtml.includes('<meta name="twitter:image" content="https://vaptvuptremocoes.netlify.app/og-image.png" />'),
+    true,
+    'index.html twitter:image must reference deploy og-image.png'
+  );
+});
+
