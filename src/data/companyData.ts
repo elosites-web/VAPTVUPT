@@ -193,7 +193,7 @@ export const COMPANY_CONFIG = {
       fullDesc: 'Atendimento voltado à movimentação e transporte de automóveis de passeio e utilitários leves em caminhão plataforma, com foco no cuidado com o veículo durante o embarque e o deslocamento.',
       iconName: 'Car',
       tag: 'Veículos Leves & Utilitários',
-      image: '/fotos/guincho-leve-delivery-carregando-veiculo.png',
+      image: '/fotos/guincho-leve-delivery.jpg',
       isPendingConfirmation: false,
       technicalHighlights: [
         'Transporte em caminhão equipado com plataforma para veículos leves',
@@ -237,7 +237,7 @@ export const COMPANY_CONFIG = {
       fullDesc: 'Soluções direcionadas a necessidades específicas de remoção e transporte de veículos leves ou pesados, avaliadas individualmente pela equipe conforme origem, destino e tipo de veículo.',
       iconName: 'ShieldAlert',
       tag: 'Atendimento Sob Consulta',
-      image: '/fotos/cavalo-mecanico-atron-com-bau.png',
+      image: '/fotos/cavalo-mecanico-atron.jpg',
       isPendingConfirmation: false,
       technicalHighlights: [
         'Análise individualizada para demandas particulares ou empresariais',
@@ -291,8 +291,8 @@ export const COMPANY_CONFIG = {
       title: 'Guincho Leve Plataforma (Delivery)',
       category: 'Veículos Leves',
       badge: 'Unidade Leve',
-      description: 'Caminhão guincho leve equipado com plataforma em operação de carregamento de automóvel.',
-      image: '/fotos/guincho-leve-delivery-carregando-veiculo.png',
+      description: 'Caminhão guincho leve equipado com plataforma hidráulica para embarque e transporte de automóveis.',
+      image: '/fotos/guincho-leve-delivery.jpg',
       features: [
         'Plataforma para embarque de veículos leves',
         'Identificação visual oficial Vapt Vupt',
@@ -307,11 +307,11 @@ export const COMPANY_CONFIG = {
     },
     {
       id: 'conjunto-pesado',
-      title: 'Cavalo Mecânico Atron com Baú',
+      title: 'Cavalo Mecânico Atron',
       category: 'Transporte & Apoio Pesado',
       badge: 'Unidade Pesada',
       description: 'Caminhão Mercedes-Benz Atron integrante dos registros fotográficos reais da frota da Vapt Vupt.',
-      image: '/fotos/cavalo-mecanico-atron-com-bau.png',
+      image: '/fotos/cavalo-mecanico-atron.jpg',
       features: [
         'Veículo pesado integrante da estrutura',
         'Identificação visual oficial Vapt Vupt',
@@ -319,7 +319,7 @@ export const COMPANY_CONFIG = {
       ],
       techSpecs: {
         capacity: 'Capacidade Operacional: Conjunto Articulado de Alta Carga',
-        craneOrMechanism: 'Implemento: Semirreboque Baú Estruturado / Apoio Técnico',
+        craneOrMechanism: 'Implemento: Quinta Roda para Semirreboques e Baús',
         traction: 'Configuração de Tração: 6x2 Trucado Rodoviário',
         operationalReach: 'Aplicação: Suporte logístico de cargas e peças pesadas',
       },

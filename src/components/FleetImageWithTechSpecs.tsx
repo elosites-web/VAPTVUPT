@@ -37,7 +37,7 @@ export const FleetImageWithTechSpecs: React.FC<{
         className={`w-full h-full transition-transform duration-500 group-hover/truck:scale-105 ${
           item.id === 'cavalo-1635'
             ? 'object-cover object-[center_28%]'
-            : 'object-contain p-3 sm:p-4 bg-white'
+            : 'object-contain p-1 sm:p-1.5 bg-white'
         }`}
       />
 

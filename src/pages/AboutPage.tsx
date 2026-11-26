@@ -33,7 +33,7 @@ export const AboutPage: React.FC = () => {
       </RevealSection>
 
       {/* Main Institutional Content */}
-      <RevealSection className="py-16 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800 transition-colors">
+      <RevealSection id="quem-somos" className="py-16 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             
@@ -116,7 +116,7 @@ export const AboutPage: React.FC = () => {
       </RevealSection>
 
       {/* Cadastral & Operational Governance Section */}
-      <RevealSection className="py-16 bg-slate-50 dark:bg-[#161618] border-b border-slate-200 dark:border-neutral-800 transition-colors">
+      <RevealSection id="dados-cadastrais" className="py-16 bg-slate-50 dark:bg-[#161618] border-b border-slate-200 dark:border-neutral-800 transition-colors">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-8">
             <div className="inline-flex items-center justify-center gap-2 text-[#B43034] text-xs font-bold uppercase tracking-widest mb-2 font-heading">

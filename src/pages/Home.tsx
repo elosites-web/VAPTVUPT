@@ -24,7 +24,7 @@ export const Home: React.FC = () => {
       <CinematicHero />
 
       {/* Institutional Overview Teaser */}
-      <RevealSection className="py-20 bg-slate-50 dark:bg-[#161618] border-b border-slate-200 dark:border-neutral-800 transition-colors">
+      <RevealSection id="apresentacao" className="py-20 bg-slate-50 dark:bg-[#161618] border-b border-slate-200 dark:border-neutral-800 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             
@@ -85,11 +85,11 @@ export const Home: React.FC = () => {
 
             <div className="lg:col-span-5">
               <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-neutral-700/80 shadow-2xl group bg-white dark:bg-neutral-950 flex flex-col justify-between">
-                <div className="relative aspect-[4/3] sm:aspect-[16/10] lg:aspect-[4/3] w-full overflow-hidden flex items-center justify-center p-3 sm:p-5 bg-white">
+                <div className="relative aspect-[825/459] w-full overflow-hidden flex items-center justify-center bg-white">
                   <img
-                    src={COMPANY_CONFIG.fleet[1].image}
-                    alt="Guincho Leve Plataforma Vapt Vupt"
-                    className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
+                    src="/fotos/veiculos-frota.PNG"
+                    alt="Veículos da frota operacional da Vapt Vupt Remoção de Veículos"
+                    className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                   />
                 </div>
                 <div className="p-4 bg-slate-900 dark:bg-neutral-900 border-t border-slate-800 flex items-center justify-between">
@@ -98,7 +98,7 @@ export const Home: React.FC = () => {
                       Registro Fotográfico Real
                     </div>
                     <div className="text-sm font-semibold text-white">
-                      Guincho Leve Plataforma (Delivery)
+                      Veículos da Frota Operacional
                     </div>
                   </div>
                   <Link
@@ -117,7 +117,7 @@ export const Home: React.FC = () => {
       </RevealSection>
 
       {/* Featured Services Section */}
-      <RevealSection className="py-20 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800 transition-colors">
+      <RevealSection id="servicos" className="py-20 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
             <ZigZagHeading from="left">
@@ -187,7 +187,7 @@ export const Home: React.FC = () => {
       </RevealSection>
 
       {/* Fleet Showcase Teaser */}
-      <RevealSection className="py-20 bg-slate-50 dark:bg-[#161618] border-b border-slate-200 dark:border-neutral-800 transition-colors">
+      <RevealSection id="frota" className="py-20 bg-slate-50 dark:bg-[#161618] border-b border-slate-200 dark:border-neutral-800 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
             <ZigZagHeading from="left">
@@ -241,7 +241,7 @@ export const Home: React.FC = () => {
       </RevealSection>
 
       {/* How to Request Steps */}
-      <RevealSection className="py-20 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800 transition-colors">
+      <RevealSection id="como-funciona" className="py-20 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <ZigZagHeading from="center" className="text-center max-w-2xl mx-auto mb-14">
             <div className="inline-flex items-center gap-2 text-[#B43034] text-xs font-bold uppercase tracking-widest mb-2 font-heading">

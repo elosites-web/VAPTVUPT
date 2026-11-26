@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -15,7 +15,14 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { BrandSpinner, useDelayedLoadingState } from './BrandSpinner';
-import { RevealSection } from './RevealSection';
+import { RevealSection, usePrefersReducedMotion } from './RevealSection';
+import {
+  computeCanvasRevealStyle,
+  shouldInitializeFleetViewer3D,
+  shouldRevealInitiallyAboveFold,
+  shouldRevealSectionOnScroll,
+  shouldUseStaticReveal,
+} from '../utils/uxPolish';
 
 export type TruckModelType = 'guincho-leve' | 'cavalo-1635';
 export type CameraPresetType = 'geral' | 'plataforma' | 'cabine';
@@ -35,12 +42,28 @@ export const FleetViewer3D: React.FC = () => {
   const [activePreset, setActivePreset] = useState<CameraPresetType>('geral');
   const [webGlSupported, setWebGlSupported] = useState<boolean>(true);
   const [isSceneReady, setIsSceneReady] = useState<boolean>(false);
+  const [shouldInitScene, setShouldInitScene] = useState<boolean>(false);
+  const isDarkModeRef = useRef<boolean>(isDarkMode);
+  isDarkModeRef.current = isDarkMode;
+
+  const shouldReduceMotion = usePrefersReducedMotion();
+  const hasIO = typeof window !== 'undefined' && typeof IntersectionObserver === 'function';
+  const useStaticCanvasReveal = shouldUseStaticReveal({
+    isReducedMotion: shouldReduceMotion,
+    hasIntersectionObserver: hasIO,
+    forceVisible: false,
+  });
+
+  const [isCanvasInView, setIsCanvasInView] = useState<boolean>(() => useStaticCanvasReveal);
+  const [hasCanvasSettled, setHasCanvasSettled] = useState<boolean>(() => useStaticCanvasReveal);
+  const initiallyCanvasRevealedRef = useRef<boolean>(useStaticCanvasReveal);
 
   const { visible: showSceneSpinner } = useDelayedLoadingState(
-    webGlSupported && !isSceneReady,
+    shouldInitScene && webGlSupported && !isSceneReady,
     {
       delayMs: 180,
       maxWaitMs: 6000,
+      resetKey: shouldInitScene ? 'init' : 'idle',
       onTimeout: () => setIsSceneReady(true),
     }
   );
@@ -133,6 +156,215 @@ export const FleetViewer3D: React.FC = () => {
     }
   }, []);
 
+  // Graceful fade-in and scale-up animation for the canvas container when entering viewport
+  useLayoutEffect(() => {
+    if (useStaticCanvasReveal) {
+      initiallyCanvasRevealedRef.current = true;
+      setIsCanvasInView(true);
+      setHasCanvasSettled(true);
+      return;
+    }
+
+    const container = mountRef.current;
+    if (!container) return;
+
+    const rect = container.getBoundingClientRect();
+    if (
+      shouldRevealInitiallyAboveFold({
+        rectTop: rect.top,
+        rectBottom: rect.bottom,
+        viewportHeight: window.innerHeight,
+      })
+    ) {
+      initiallyCanvasRevealedRef.current = true;
+      setIsCanvasInView(true);
+      setHasCanvasSettled(true);
+    }
+  }, [useStaticCanvasReveal]);
+
+  useEffect(() => {
+    if (useStaticCanvasReveal || initiallyCanvasRevealedRef.current) {
+      setIsCanvasInView(true);
+      setHasCanvasSettled(true);
+      return;
+    }
+
+    const container = mountRef.current;
+    if (!container) return;
+
+    const checkPosition = (): boolean => {
+      const el = mountRef.current;
+      if (!el) return false;
+      const rect = el.getBoundingClientRect();
+      const docEl = document.documentElement;
+      const scrolledToBottom =
+        typeof window !== 'undefined' &&
+        Boolean(docEl) &&
+        window.innerHeight + window.scrollY >= docEl.scrollHeight - 2;
+
+      if (
+        shouldRevealSectionOnScroll({
+          rectTop: rect.top,
+          rectBottom: rect.bottom,
+          viewportHeight: window.innerHeight,
+          scrolledToBottom,
+          entryOffsetPx: 32,
+        })
+      ) {
+        setIsCanvasInView(true);
+        return true;
+      }
+      return false;
+    };
+
+    if (checkPosition()) {
+      return;
+    }
+
+    let revealObserver: IntersectionObserver | null = null;
+    try {
+      revealObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting || entry.boundingClientRect.bottom <= 0) {
+              setIsCanvasInView(true);
+              revealObserver?.disconnect();
+              revealObserver = null;
+              break;
+            }
+          }
+        },
+        { threshold: 0.08, rootMargin: '0px 0px -32px 0px' }
+      );
+      revealObserver.observe(container);
+    } catch {
+      setIsCanvasInView(true);
+      setHasCanvasSettled(true);
+      return;
+    }
+
+    window.addEventListener('scroll', checkPosition, { passive: true });
+    window.addEventListener('resize', checkPosition, { passive: true });
+    window.addEventListener('hashchange', checkPosition);
+    const rafCheckId = requestAnimationFrame(() => {
+      checkPosition();
+    });
+
+    return () => {
+      cancelAnimationFrame(rafCheckId);
+      window.removeEventListener('scroll', checkPosition);
+      window.removeEventListener('resize', checkPosition);
+      window.removeEventListener('hashchange', checkPosition);
+      revealObserver?.disconnect();
+    };
+  }, [useStaticCanvasReveal, webGlSupported]);
+
+  useEffect(() => {
+    if (useStaticCanvasReveal) {
+      setHasCanvasSettled(true);
+      return;
+    }
+    if (!isCanvasInView) {
+      setHasCanvasSettled(false);
+      return;
+    }
+
+    const settleTimer = window.setTimeout(() => {
+      setHasCanvasSettled(true);
+    }, 760);
+
+    return () => {
+      window.clearTimeout(settleTimer);
+    };
+  }, [useStaticCanvasReveal, isCanvasInView]);
+
+  // Defer WebGL scene setup until #modelo-3d is targeted by hash or enters/nears viewport
+  // so clicking "Estrutura & Frota" paints and responds immediately with zero WebGL stall.
+  useEffect(() => {
+    if (shouldInitScene) return;
+
+    const container = mountRef.current;
+    if (!container) return;
+
+    let scheduled = false;
+    let rafId = 0;
+    let timerId = 0;
+    let preloadObserver: IntersectionObserver | null = null;
+
+    const scheduleInit = () => {
+      if (scheduled) return;
+      scheduled = true;
+      preloadObserver?.disconnect();
+      preloadObserver = null;
+      window.removeEventListener('scroll', checkShouldInit);
+      window.removeEventListener('resize', checkShouldInit);
+      window.removeEventListener('hashchange', checkShouldInit);
+      rafId = requestAnimationFrame(() => {
+        timerId = window.setTimeout(() => {
+          setShouldInitScene(true);
+        }, 0);
+      });
+    };
+
+    const checkShouldInit = (): boolean => {
+      const el = mountRef.current;
+      if (!el) return false;
+      const rect = el.getBoundingClientRect();
+      const hasHashTarget =
+        typeof window !== 'undefined' && window.location.hash === '#modelo-3d';
+      if (
+        shouldInitializeFleetViewer3D({
+          hasHashTarget,
+          rectTop: rect.top,
+          viewportHeight: window.innerHeight,
+        })
+      ) {
+        scheduleInit();
+        return true;
+      }
+      return false;
+    };
+
+    if (checkShouldInit()) {
+      return () => {
+        cancelAnimationFrame(rafId);
+        window.clearTimeout(timerId);
+      };
+    }
+
+    if (typeof IntersectionObserver === 'function') {
+      try {
+        preloadObserver = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (entry.isIntersecting || entry.boundingClientRect.bottom <= 0) {
+                scheduleInit();
+                break;
+              }
+            }
+          },
+          { rootMargin: '360px 0px 360px 0px', threshold: 0 }
+        );
+        preloadObserver.observe(container);
+      } catch {
+        scheduleInit();
+      }
+    }
+
+    window.addEventListener('scroll', checkShouldInit, { passive: true });
+    window.addEventListener('resize', checkShouldInit, { passive: true });
+    window.addEventListener('hashchange', checkShouldInit);
+
+    return () => {
+      preloadObserver?.disconnect();
+      window.removeEventListener('scroll', checkShouldInit);
+      window.removeEventListener('resize', checkShouldInit);
+      window.removeEventListener('hashchange', checkShouldInit);
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [shouldInitScene]);
+
   useEffect(() => {
     isRotatingRef.current = isRotating;
     wakeRenderLoopRef.current?.();
@@ -192,8 +424,9 @@ export const FleetViewer3D: React.FC = () => {
     wakeRenderLoopRef.current?.();
   }, [isDarkMode]);
 
-  // Main Three.js Scene Setup with Mobile Memory/CPU Optimization
+  // Main Three.js Scene Setup with Deferred Viewport Init & Mobile Memory/CPU Optimization
   useEffect(() => {
+    if (!shouldInitScene) return;
     const container = mountRef.current;
     if (!container) return;
 
@@ -275,8 +508,9 @@ export const FleetViewer3D: React.FC = () => {
     // ==========================================
     // INDUSTRIAL LOGISTICS SCENERY & HORIZON FOG
     // ==========================================
+    const activeDark = isDarkModeRef.current;
     const scene = new THREE.Scene();
-    const initialBgHex = isDarkMode ? 0x131316 : 0xf1f3f5;
+    const initialBgHex = activeDark ? 0x131316 : 0xf1f3f5;
     scene.background = new THREE.Color(initialBgHex);
     scene.fog = new THREE.Fog(initialBgHex, 15, 52);
     sceneRef.current = scene;
@@ -327,7 +561,7 @@ export const FleetViewer3D: React.FC = () => {
     };
 
     updateCameraTargetsRef.current = syncCameraTargets;
-    syncCameraTargets('geral', true);
+    syncCameraTargets(activePresetRef.current, true);
 
     // Cancel scripted camera transition if user manually grabs the canvas
     const handleControlStart = () => {
@@ -336,22 +570,25 @@ export const FleetViewer3D: React.FC = () => {
     };
     controls.addEventListener('start', handleControlStart);
 
-    // Studio Environment map
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
-    pmremGenerator.dispose();
+    // Studio Environment map (skip heavy PMREM RoomEnvironment shader compilation on software WebGL)
+    let envTarget: THREE.WebGLRenderTarget | null = null;
+    if (!isSoftwareGl) {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envTarget.texture;
+      pmremGenerator.dispose();
+    }
 
     // Lighting Rig
     const hemiLight = new THREE.HemisphereLight(
-      isDarkMode ? 0xe4e7eb : 0xffffff,
-      isDarkMode ? 0x18181c : 0xcfd8dc,
-      0.95
+      activeDark ? 0xe4e7eb : 0xffffff,
+      activeDark ? 0x18181c : 0xcfd8dc,
+      isSoftwareGl ? 1.55 : 0.95
     );
     scene.add(hemiLight);
     hemiLightRef.current = hemiLight;
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, isDarkMode ? 2.4 : 2.8);
+    const keyLight = new THREE.DirectionalLight(0xffffff, activeDark ? 2.4 : 2.8);
     keyLight.position.set(14, 18, 12);
     keyLight.castShadow = !isSoftwareGl;
     if (keyLight.castShadow) {
@@ -384,7 +621,7 @@ export const FleetViewer3D: React.FC = () => {
     const floorGeo = trackGeo(new THREE.PlaneGeometry(100, 100));
     const floorMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDarkMode ? 0x202024 : 0xd5d9de,
+        color: activeDark ? 0x202024 : 0xd5d9de,
         roughness: 0.82,
         metalness: 0.12,
       })
@@ -459,7 +696,7 @@ export const FleetViewer3D: React.FC = () => {
     const industrialGroup = new THREE.Group();
     const steelColumnMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDarkMode ? 0x1e1e24 : 0x94a3b8,
+        color: activeDark ? 0x1e1e24 : 0x94a3b8,
         roughness: 0.6,
         metalness: 0.8,
       })
@@ -524,7 +761,7 @@ export const FleetViewer3D: React.FC = () => {
     const backWallGeo = trackGeo(new THREE.PlaneGeometry(60, 18));
     const backWallMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDarkMode ? 0x141418 : 0xe3e7ec,
+        color: activeDark ? 0x141418 : 0xe3e7ec,
         roughness: 0.95,
         metalness: 0.05,
       })
@@ -733,6 +970,7 @@ export const FleetViewer3D: React.FC = () => {
     pistonRRef.current = pR;
     guinchoGroup.add(pR);
 
+    guinchoGroup.visible = selectedModelRef.current === 'guincho-leve';
     scene.add(guinchoGroup);
 
     // ========================================================
@@ -906,7 +1144,7 @@ export const FleetViewer3D: React.FC = () => {
       heavyTractorGroup.add(tire);
     });
 
-    heavyTractorGroup.visible = false;
+    heavyTractorGroup.visible = selectedModelRef.current === 'cavalo-1635';
     scene.add(heavyTractorGroup);
 
     // Pre-warm shaders on GPU
@@ -1216,13 +1454,13 @@ export const FleetViewer3D: React.FC = () => {
       geometriesToDispose.clear();
       materialsToDispose.clear();
 
-      envTarget.dispose();
+      envTarget?.dispose();
       renderer.dispose();
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [computePresetVectors]);
+  }, [shouldInitScene, computePresetVectors]);
 
   // Camera presets handler
   const setCameraPreset = (preset: CameraPresetType) => {
@@ -1418,6 +1656,22 @@ export const FleetViewer3D: React.FC = () => {
               <>
                 <div
                   ref={mountRef}
+                  data-testid="fleet-canvas-container"
+                  data-canvas-reveal={
+                    useStaticCanvasReveal ? 'static' : isCanvasInView ? 'visible' : 'hidden'
+                  }
+                  style={computeCanvasRevealStyle({
+                    isVisible: isCanvasInView,
+                    hasSettled: hasCanvasSettled,
+                    useStatic: useStaticCanvasReveal,
+                    initialScale: 0.94,
+                    durationMs: 680,
+                  })}
+                  onTransitionEnd={(e) => {
+                    if (e.target === e.currentTarget && isCanvasInView && !hasCanvasSettled) {
+                      setHasCanvasSettled(true);
+                    }
+                  }}
                   className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
                 />
                 {showSceneSpinner && (

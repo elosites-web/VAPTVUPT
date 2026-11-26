@@ -12,7 +12,7 @@ export const Footer: React.FC = () => {
   const [logoError, setLogoError] = useState(false);
 
   const handleScrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleLogoError = () => {
@@ -40,8 +40,11 @@ export const Footer: React.FC = () => {
           <div className="lg:col-span-5 space-y-4">
             <Link
               to="/"
-              onClick={handleScrollToTop}
-              className="inline-block transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-[#B43034] rounded"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                handleScrollToTop();
+              }}
+              className="inline-block transition-opacity hover:opacity-90 outline-none focus:outline-none focus-visible:outline-none focus:ring-0 rounded"
               aria-label="Vapt Vupt Remoção de Veículos - Início"
             >
               <BrandLogoHorizontal

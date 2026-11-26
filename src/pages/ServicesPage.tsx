@@ -37,7 +37,7 @@ export const ServicesPage: React.FC = () => {
       </RevealSection>
 
       {/* Services Grid with Detailed Links */}
-      <RevealSection className="py-16 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800 transition-colors">
+      <RevealSection id="modalidades" className="py-16 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="space-y-16">
             {verifiedServices.map((service, index) => {
@@ -148,7 +148,7 @@ export const ServicesPage: React.FC = () => {
       </RevealSection>
 
       {/* Safety and Protocol Callout */}
-      <RevealSection className="py-16 bg-white dark:bg-[#141416] transition-colors">
+      <RevealSection id="duvidas-servicos" className="py-16 bg-white dark:bg-[#141416] transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <ZigZagHeading from="left" className="sr-only">
             <h2>Perguntas Frequentes</h2>

@@ -28,6 +28,13 @@ import {
   computeScrollProgressPercentage,
   isLogoAspectRatioPreserved,
   resolveEffectiveTheme,
+  computeCanvasRevealStyle,
+  computeHeaderAnchorOffsetPx,
+  computeSectionScrollTargetTop,
+  shouldScrollTopOnNavLinkClick,
+  computeNavPillScrollLeft,
+  shouldInitializeFleetViewer3D,
+  resolveAnchorScrollBehavior,
 } from './uxPolish';
 import {
   OFFICIAL_LOGO_SYMBOL_SRC,
@@ -813,5 +820,280 @@ test('fleet showcase items define technical specifications and interactive hover
   assert.equal(content.includes('techSpecs.craneOrMechanism'), true, 'Must render crane or mechanism specification');
 });
 
+test('computeCanvasRevealStyle provides graceful fade-in and scale-up animation and respects reduced motion', () => {
+  // Hidden before entering viewport
+  const hidden = computeCanvasRevealStyle({
+    isVisible: false,
+    hasSettled: false,
+    useStatic: false,
+    initialScale: 0.94,
+    durationMs: 680,
+  });
+  assert.equal(hidden.opacity, 0);
+  assert.equal(hidden.transform, 'scale3d(0.94, 0.94, 1)');
+  assert.equal(hidden.transformOrigin, 'center center');
+  assert.equal(hidden.willChange, 'opacity, transform');
+  assert.equal(hidden.transition.includes('opacity 680ms'), true);
+  assert.equal(hidden.transition.includes('transform 680ms'), true);
 
+  // Entering viewport (fade-in + scale-up transition active)
+  const entering = computeCanvasRevealStyle({
+    isVisible: true,
+    hasSettled: false,
+    useStatic: false,
+    initialScale: 0.94,
+    durationMs: 680,
+  });
+  assert.equal(entering.opacity, 1);
+  assert.equal(entering.transform, 'scale3d(1, 1, 1)');
+  assert.equal(entering.willChange, 'opacity, transform');
+  assert.equal(entering.transition.includes('opacity 680ms'), true);
+
+  // Settled after viewport entry (transform clears to none so WebGL stays crisp)
+  const settled = computeCanvasRevealStyle({
+    isVisible: true,
+    hasSettled: true,
+    useStatic: false,
+  });
+  assert.equal(settled.opacity, 1);
+  assert.equal(settled.transform, 'none');
+  assert.equal(settled.transition, 'none');
+  assert.equal(settled.willChange, 'auto');
+
+  // Reduced motion / static mode skips animation in all visibility states
+  const reducedHidden = computeCanvasRevealStyle({
+    isVisible: false,
+    hasSettled: false,
+    useStatic: true,
+  });
+  assert.equal(reducedHidden.opacity, 1);
+  assert.equal(reducedHidden.transform, 'none');
+  assert.equal(reducedHidden.transition, 'none');
+  assert.equal(reducedHidden.willChange, 'auto');
+
+  // Clamps out-of-range scale & duration safely
+  const clamped = computeCanvasRevealStyle({
+    isVisible: false,
+    hasSettled: false,
+    useStatic: false,
+    initialScale: 0.2,
+    durationMs: 5000,
+  });
+  assert.equal(clamped.transform, 'scale3d(0.85, 0.85, 1)');
+  assert.equal(clamped.transition.includes('1500ms'), true);
+});
+
+test('Home institutional showcase uses existing public/fotos/veiculos-frota.PNG asset', () => {
+  const assetPath = path.resolve(process.cwd(), 'public/fotos/veiculos-frota.PNG');
+  assert.equal(fs.existsSync(assetPath), true, 'public/fotos/veiculos-frota.PNG must exist');
+  assert.ok(fs.statSync(assetPath).size > 0, 'public/fotos/veiculos-frota.PNG must not be empty');
+
+  const homePath = path.resolve(process.cwd(), 'src/pages/Home.tsx');
+  const homeSource = fs.readFileSync(homePath, 'utf-8');
+  assert.equal(
+    homeSource.includes('src="/fotos/veiculos-frota.PNG"'),
+    true,
+    'Home.tsx must reference /fotos/veiculos-frota.PNG with exact filename casing'
+  );
+});
+
+test('section anchor offset and target scroll computation respect dynamic header height', () => {
+  assert.equal(computeHeaderAnchorOffsetPx(76, 16), 92);
+  assert.equal(computeHeaderAnchorOffsetPx(0, 16), 92); // falls back to DEFAULT_HEADER_HEIGHT_PX
+  assert.equal(computeHeaderAnchorOffsetPx(110, 20), 130);
+
+  // When element is 600px below viewport top at scrollY=1200 with 76px header (+16px gap = 92px)
+  assert.equal(
+    computeSectionScrollTargetTop({
+      elementTopInViewport: 600,
+      currentScrollY: 1200,
+      headerHeightPx: 76,
+    }),
+    1708
+  );
+
+  // Never returns negative scroll coordinates
+  assert.equal(
+    computeSectionScrollTargetTop({
+      elementTopInViewport: 20,
+      currentScrollY: 0,
+      headerHeightPx: 76,
+    }),
+    0
+  );
+});
+
+test('shouldScrollTopOnNavLinkClick scrolls to top when re-clicking active route without hash', () => {
+  assert.equal(
+    shouldScrollTopOnNavLinkClick({
+      currentPathname: '/',
+      currentHash: '',
+      targetTo: '/',
+    }),
+    true
+  );
+  assert.equal(
+    shouldScrollTopOnNavLinkClick({
+      currentPathname: '/servicos/',
+      currentHash: '#modalidades',
+      targetTo: '/servicos',
+    }),
+    true
+  );
+  assert.equal(
+    shouldScrollTopOnNavLinkClick({
+      currentPathname: '/',
+      currentHash: '',
+      targetTo: '/frota',
+    }),
+    false
+  );
+  assert.equal(
+    shouldScrollTopOnNavLinkClick({
+      currentPathname: '/',
+      currentHash: '',
+      targetTo: '/#servicos',
+    }),
+    false
+  );
+});
+
+test('computeNavPillScrollLeft keeps active pill centered when overflowing horizontally', () => {
+  assert.equal(
+    computeNavPillScrollLeft({
+      containerWidth: 771,
+      scrollWidth: 771,
+      itemOffsetLeft: 200,
+      itemWidth: 100,
+    }),
+    0
+  );
+  assert.equal(
+    computeNavPillScrollLeft({
+      containerWidth: 400,
+      scrollWidth: 800,
+      itemOffsetLeft: 450,
+      itemWidth: 100,
+    }),
+    300
+  );
+});
+
+test('Home.tsx and CSS define semantic section anchors and dynamic --header-height scroll offsets', () => {
+  const homePath = path.resolve(process.cwd(), 'src/pages/Home.tsx');
+  const homeSource = fs.readFileSync(homePath, 'utf-8');
+  for (const sectionId of ['id="apresentacao"', 'id="servicos"', 'id="frota"', 'id="como-funciona"']) {
+    assert.equal(homeSource.includes(sectionId), true, `Home.tsx must declare ${sectionId}`);
+  }
+
+  const cssPath = path.resolve(process.cwd(), 'src/index.css');
+  const cssSource = fs.readFileSync(cssPath, 'utf-8');
+  assert.equal(
+    cssSource.includes('scroll-margin-top: calc(var(--header-height, 76px) + 16px);'),
+    true,
+    'index.css must define dynamic scroll-margin-top using --header-height'
+  );
+  assert.equal(
+    cssSource.includes('scroll-padding-top: calc(var(--header-height, 76px) + 16px);'),
+    true,
+    'index.css must define dynamic scroll-padding-top on html using --header-height'
+  );
+});
+
+test('COMPANY_CONFIG uses updated cavalo-mecanico-atron.jpg and guincho-leve-delivery.jpg fleet assets', () => {
+  const atronPath = path.resolve(process.cwd(), 'public/fotos/cavalo-mecanico-atron.jpg');
+  const deliveryPath = path.resolve(process.cwd(), 'public/fotos/guincho-leve-delivery.jpg');
+
+  assert.equal(fs.existsSync(atronPath), true, 'public/fotos/cavalo-mecanico-atron.jpg must exist');
+  assert.equal(fs.existsSync(deliveryPath), true, 'public/fotos/guincho-leve-delivery.jpg must exist');
+  assert.ok(fs.statSync(atronPath).size > 0, 'public/fotos/cavalo-mecanico-atron.jpg must not be empty');
+  assert.ok(fs.statSync(deliveryPath).size > 0, 'public/fotos/guincho-leve-delivery.jpg must not be empty');
+
+  const levesService = COMPANY_CONFIG.services.find((s) => s.id === 'leves');
+  const solucoesService = COMPANY_CONFIG.services.find((s) => s.id === 'solucoes');
+  const guinchoFleet = COMPANY_CONFIG.fleet.find((f) => f.id === 'guincho-leve');
+  const atronFleet = COMPANY_CONFIG.fleet.find((f) => f.id === 'conjunto-pesado');
+
+  assert.equal(levesService?.image, '/fotos/guincho-leve-delivery.jpg');
+  assert.equal(solucoesService?.image, '/fotos/cavalo-mecanico-atron.jpg');
+  assert.equal(guinchoFleet?.image, '/fotos/guincho-leve-delivery.jpg');
+  assert.equal(atronFleet?.image, '/fotos/cavalo-mecanico-atron.jpg');
+
+  const companyDataSource = fs.readFileSync(path.resolve(process.cwd(), 'src/data/companyData.ts'), 'utf-8');
+  assert.equal(
+    companyDataSource.includes('cavalo-mecanico-atron-com-bau.png'),
+    false,
+    'Old cavalo-mecanico-atron-com-bau.png must no longer be referenced in companyData.ts'
+  );
+  assert.equal(
+    companyDataSource.includes('guincho-leve-delivery-carregando-veiculo.png'),
+    false,
+    'Old guincho-leve-delivery-carregando-veiculo.png must no longer be referenced in companyData.ts'
+  );
+});
+
+test('shouldInitializeFleetViewer3D defers offscreen 3D setup until near viewport or targeted by #modelo-3d', () => {
+  assert.equal(
+    shouldInitializeFleetViewer3D({
+      hasHashTarget: false,
+      rectTop: 1400,
+      viewportHeight: 800,
+    }),
+    false
+  );
+
+  assert.equal(
+    shouldInitializeFleetViewer3D({
+      hasHashTarget: false,
+      rectTop: 1100,
+      viewportHeight: 800,
+      preloadMarginPx: 360,
+    }),
+    true
+  );
+
+  assert.equal(
+    shouldInitializeFleetViewer3D({
+      hasHashTarget: true,
+      rectTop: 1400,
+      viewportHeight: 800,
+    }),
+    true
+  );
+});
+
+test('Navbar, ScrollToTop, and CSS enforce instantaneous click/anchor response without smooth-scroll lag', () => {
+  assert.equal(resolveAnchorScrollBehavior(), 'instant');
+
+  const indexHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf-8');
+  assert.equal(indexHtml.includes('scroll-smooth'), false, 'index.html must not apply scroll-smooth to <html>');
+
+  const headerSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Header.tsx'), 'utf-8');
+  assert.equal(headerSource.includes('scroll-smooth'), false, 'navbar-container must not delay pill clicks with scroll-smooth');
+  assert.equal(headerSource.includes('touch-manipulation'), true, 'navbar-container must include touch-manipulation');
+
+  const scrollToTopSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ScrollToTop.tsx'), 'utf-8');
+  assert.equal(scrollToTopSource.includes('resolveAnchorScrollBehavior'), true, 'ScrollToTop must use instant anchor scroll helper');
+});
+
+test('Mobile drawer Ver telefones link anchors directly to /contato#telefones with dynamic header clearance', () => {
+  const headerSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Header.tsx'), 'utf-8');
+  assert.equal(
+    headerSource.includes('to="/contato#telefones"'),
+    true,
+    'Mobile drawer Ver telefones link must target /contato#telefones'
+  );
+
+  const contactPageSource = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/ContactPage.tsx'), 'utf-8');
+  assert.equal(
+    contactPageSource.includes('id="telefones"'),
+    true,
+    'ContactPage must define id="telefones" on Central de Atendimento / Telefones'
+  );
+  assert.equal(
+    contactPageSource.includes('scroll-mt-[calc(var(--header-height,76px)+16px)]'),
+    true,
+    'ContactPage #telefones must include dynamic scroll-margin-top'
+  );
+});
 

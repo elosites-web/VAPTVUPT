@@ -85,7 +85,7 @@ export const FAQPage: React.FC = () => {
       </RevealSection>
 
       {/* Main FAQ Section */}
-      <RevealSection className="py-16 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800 transition-colors">
+      <RevealSection id="perguntas-frequentes" className="py-16 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800 transition-colors">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           
           {/* Search Bar */}

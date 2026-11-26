@@ -7,6 +7,11 @@ import { useTheme } from '../context/ThemeContext';
 import { ThemeToggle } from './ThemeToggle';
 import { useNav } from '../context/NavContext';
 import { BrandLogoHorizontal } from './BrandLogoHorizontal';
+import {
+  computeNavPillScrollLeft,
+  resolveAnchorScrollBehavior,
+  shouldScrollTopOnNavLinkClick,
+} from '../utils/uxPolish';
 
 export const Header: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -15,27 +20,58 @@ export const Header: React.FC = () => {
   const location = useLocation();
 
   const headerRef = useRef<HTMLElement>(null);
+  const navPillRef = useRef<HTMLDivElement>(null);
   const toggleButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const wasOpenRef = useRef(false);
-  const [headerHeight, setHeaderHeight] = useState(78);
+  const [headerHeight, setHeaderHeight] = useState(76);
 
-  // Monitor dynamic header height on mount, resize, scroll, and orientation change
+  // Monitor dynamic header height & sync --header-height for accurate section anchor offsets
   useEffect(() => {
     const updateHeaderHeight = () => {
       if (headerRef.current) {
-        const h = headerRef.current.offsetHeight;
-        setHeaderHeight((prev) => (prev !== h ? h : prev));
+        const h = Math.round(headerRef.current.getBoundingClientRect().height);
+        if (h > 0) {
+          setHeaderHeight((prev) => (prev !== h ? h : prev));
+          document.documentElement.style.setProperty('--header-height', `${h}px`);
+        }
       }
     };
+
     updateHeaderHeight();
-    window.addEventListener('resize', updateHeaderHeight);
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver === 'function' && headerRef.current) {
+      resizeObserver = new ResizeObserver(updateHeaderHeight);
+      resizeObserver.observe(headerRef.current);
+    }
+
+    window.addEventListener('resize', updateHeaderHeight, { passive: true });
     window.addEventListener('orientationchange', updateHeaderHeight);
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', updateHeaderHeight);
       window.removeEventListener('orientationchange', updateHeaderHeight);
     };
   }, [mobileMenuOpen, isScrolled]);
+
+  // Keep active route pill centered inside .navbar-container when horizontally scrollable
+  useEffect(() => {
+    const container = navPillRef.current;
+    if (!container) return;
+    const activeEl = container.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!activeEl) return;
+
+    const targetLeft = computeNavPillScrollLeft({
+      containerWidth: container.clientWidth,
+      scrollWidth: container.scrollWidth,
+      itemOffsetLeft: activeEl.offsetLeft,
+      itemWidth: activeEl.offsetWidth,
+    });
+    if (Math.abs(container.scrollLeft - targetLeft) > 2) {
+      container.scrollTo({ left: targetLeft, behavior: resolveAnchorScrollBehavior() });
+    }
+  }, [location.pathname]);
 
   // Detect scroll offset for adaptive glass blur & height
   useEffect(() => {
@@ -124,6 +160,21 @@ export const Header: React.FC = () => {
     { label: 'Contato', path: '/contato' },
   ];
 
+  const handleNavAnchorClick = (path: string, isMobile = false) => {
+    if (isMobile) {
+      setMobileMenuOpen(false);
+    }
+    if (
+      shouldScrollTopOnNavLinkClick({
+        currentPathname: location.pathname,
+        currentHash: location.hash,
+        targetTo: path,
+      })
+    ) {
+      window.scrollTo({ top: 0, left: 0, behavior: resolveAnchorScrollBehavior() });
+    }
+  };
+
   return (
     <>
       <header
@@ -173,11 +224,12 @@ export const Header: React.FC = () => {
             {/* Brand Logo with adaptive theme and true horizontal centering when mobile menu is open (ignoring the X button) */}
             <Link
               to="/"
-              onClick={() => {
+              onClick={(e) => {
+                e.currentTarget.blur();
                 setMobileMenuOpen(false);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                window.scrollTo({ top: 0, behavior: resolveAnchorScrollBehavior() });
               }}
-              className={`flex items-center justify-center shrink-0 focus:outline-none focus:ring-2 focus:ring-[#B43034] rounded-md transition-all duration-200 hover:opacity-95 ${
+              className={`flex items-center justify-center shrink-0 outline-none focus:outline-none focus-visible:outline-none focus:ring-0 rounded-md transition-opacity duration-75 hover:opacity-95 touch-manipulation ${
                 mobileMenuOpen
                   ? 'absolute left-1/2 -translate-x-1/2 z-20 lg:static lg:left-auto lg:translate-x-0'
                   : ''
@@ -193,7 +245,8 @@ export const Header: React.FC = () => {
               aria-label="Navegação Principal"
             >
               <div
-                className={`navbar-container inline-flex items-center justify-start gap-0.5 xl:gap-1 px-1.5 xl:px-2 py-1 xl:py-1.5 rounded-full transition-colors duration-300 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+                ref={navPillRef}
+                className={`navbar-container inline-flex items-center justify-start gap-0.5 xl:gap-1 px-1.5 xl:px-2 py-1 xl:py-1.5 rounded-full transition-colors duration-100 touch-manipulation max-w-full overflow-x-auto scroll-px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
                   isDarkMode
                     ? 'bg-neutral-900/90 border border-neutral-800/90 shadow-inner shadow-black/40 backdrop-blur-md'
                     : 'bg-slate-100/95 border border-slate-200/90 shadow-inner backdrop-blur-md'
@@ -204,8 +257,9 @@ export const Header: React.FC = () => {
                     key={link.path}
                     to={link.path}
                     end={link.path === '/'}
+                    onClick={() => handleNavAnchorClick(link.path, false)}
                     className={({ isActive }) =>
-                      `shrink-0 px-1.5 xl:px-2.5 2xl:px-3 py-1 xl:py-1.5 text-[10px] xl:text-[11px] 2xl:text-xs font-bold transition-colors duration-200 rounded-full flex items-center justify-center text-center whitespace-nowrap leading-none ${
+                      `shrink-0 px-1.5 xl:px-2.5 2xl:px-3 py-1 xl:py-1.5 text-[10px] xl:text-[11px] 2xl:text-xs font-bold transition-colors duration-75 touch-manipulation select-none rounded-full flex items-center justify-center text-center whitespace-nowrap leading-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B43034] focus-visible:ring-offset-1 ${
                         isActive
                           ? 'text-white bg-gradient-to-r from-[#B43034] to-[#982226] shadow-md shadow-red-950/60'
                           : isDarkMode
@@ -322,9 +376,9 @@ export const Header: React.FC = () => {
                     key={link.path}
                     to={link.path}
                     end={link.path === '/'}
-                    onClick={() => setMobileMenuOpen(false)}
+                    onClick={() => handleNavAnchorClick(link.path, true)}
                     className={({ isActive }) =>
-                      `px-4 py-3 landscape:px-3 landscape:py-2 text-sm landscape:text-xs font-semibold rounded-lg transition-colors flex items-center justify-between focus:outline-none focus:ring-2 focus:ring-[#B43034] ${
+                      `px-4 py-3 landscape:px-3 landscape:py-2 text-sm landscape:text-xs font-semibold rounded-lg transition-colors duration-75 touch-manipulation flex items-center justify-between focus:outline-none focus:ring-2 focus:ring-[#B43034] ${
                         isActive
                           ? isDarkMode
                             ? 'bg-gradient-to-r from-[#B43034]/25 to-transparent text-white font-bold border-l-4 border-[#B43034]'
@@ -378,9 +432,12 @@ export const Header: React.FC = () => {
                 </a>
                 <span className={isDarkMode ? 'text-neutral-700' : 'text-slate-300'}>•</span>
                 <Link
-                  to="/contato"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="text-[#B43034] hover:underline font-semibold"
+                  to="/contato#telefones"
+                  onClick={() => {
+                    document.body.style.overflow = '';
+                    setMobileMenuOpen(false);
+                  }}
+                  className="text-[#B43034] hover:underline font-semibold touch-manipulation"
                 >
                   Ver telefones
                 </Link>

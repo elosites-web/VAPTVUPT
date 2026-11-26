@@ -557,4 +557,211 @@ export function resolveEffectiveTheme(params: {
   return h >= 18 || h < 6;
 }
 
+export interface CanvasRevealStyleInput {
+  isVisible: boolean;
+  hasSettled: boolean;
+  useStatic: boolean;
+  initialScale?: number;
+  durationMs?: number;
+}
+
+export interface CanvasRevealStyleOutput {
+  opacity: number;
+  transform: string;
+  transformOrigin: string;
+  transition: string;
+  willChange: 'auto' | 'opacity, transform';
+}
+
+/**
+ * Computes GPU-composited fade-in and scale-up styles for the 3D canvas container
+ * upon viewport entry, resetting transform to 'none' after settling to preserve crisp WebGL rendering
+ * and respecting reduced-motion preferences.
+ */
+export function computeCanvasRevealStyle({
+  isVisible,
+  hasSettled,
+  useStatic,
+  initialScale = 0.94,
+  durationMs = 680,
+}: CanvasRevealStyleInput): CanvasRevealStyleOutput {
+  if (useStatic) {
+    return {
+      opacity: 1,
+      transform: 'none',
+      transformOrigin: 'center center',
+      transition: 'none',
+      willChange: 'auto',
+    };
+  }
+
+  const safeScale =
+    typeof initialScale === 'number' && Number.isFinite(initialScale)
+      ? Math.max(0.85, Math.min(0.99, initialScale))
+      : 0.94;
+
+  const safeDuration =
+    typeof durationMs === 'number' && Number.isFinite(durationMs)
+      ? Math.max(150, Math.min(1500, durationMs))
+      : 680;
+
+  if (isVisible && hasSettled) {
+    return {
+      opacity: 1,
+      transform: 'none',
+      transformOrigin: 'center center',
+      transition: 'none',
+      willChange: 'auto',
+    };
+  }
+
+  const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const transition = `opacity ${safeDuration}ms ${easing}, transform ${safeDuration}ms ${easing}`;
+
+  return {
+    opacity: isVisible ? 1 : 0,
+    transform: isVisible ? 'scale3d(1, 1, 1)' : `scale3d(${safeScale}, ${safeScale}, 1)`,
+    transformOrigin: 'center center',
+    transition,
+    willChange: 'opacity, transform',
+  };
+}
+
+export const DEFAULT_HEADER_HEIGHT_PX = 76;
+export const DEFAULT_ANCHOR_EXTRA_GAP_PX = 16;
+
+/**
+ * Computes the vertical anchor offset needed so scrolled-to sections clear
+ * the fixed header with comfortable breathing room.
+ */
+export function computeHeaderAnchorOffsetPx(
+  headerHeightPx: number,
+  extraGapPx = DEFAULT_ANCHOR_EXTRA_GAP_PX
+): number {
+  const safeHeader =
+    typeof headerHeightPx === 'number' && Number.isFinite(headerHeightPx) && headerHeightPx > 0
+      ? Math.min(220, Math.max(40, headerHeightPx))
+      : DEFAULT_HEADER_HEIGHT_PX;
+
+  const safeGap =
+    typeof extraGapPx === 'number' && Number.isFinite(extraGapPx)
+      ? Math.min(48, Math.max(0, extraGapPx))
+      : DEFAULT_ANCHOR_EXTRA_GAP_PX;
+
+  return Math.round(safeHeader + safeGap);
+}
+
+/**
+ * Computes the absolute document Y coordinate for scrolling smoothly to a section anchor.
+ */
+export function computeSectionScrollTargetTop(params: {
+  elementTopInViewport: number;
+  currentScrollY: number;
+  headerHeightPx: number;
+  extraGapPx?: number;
+}): number {
+  const rectTop =
+    typeof params.elementTopInViewport === 'number' && Number.isFinite(params.elementTopInViewport)
+      ? params.elementTopInViewport
+      : 0;
+  const scrollY =
+    typeof params.currentScrollY === 'number' && Number.isFinite(params.currentScrollY)
+      ? params.currentScrollY
+      : 0;
+  const offset = computeHeaderAnchorOffsetPx(params.headerHeightPx, params.extraGapPx);
+  return Math.max(0, Math.round(scrollY + rectTop - offset));
+}
+
+function normalizeRoutePath(pathname: string): string {
+  const withoutHash = pathname.split('#')[0] || '/';
+  if (withoutHash.length > 1 && withoutHash.endsWith('/')) {
+    return withoutHash.slice(0, -1);
+  }
+  return withoutHash || '/';
+}
+
+/**
+ * Determines whether clicking a navigation link should smoothly scroll back to top
+ * because the user clicked the already-active route (without targeting a section hash).
+ */
+export function shouldScrollTopOnNavLinkClick(params: {
+  currentPathname: string;
+  currentHash: string;
+  targetTo: string;
+}): boolean {
+  const hashIndex = params.targetTo.indexOf('#');
+  if (hashIndex !== -1) {
+    return false;
+  }
+  const current = normalizeRoutePath(params.currentPathname);
+  const target = normalizeRoutePath(params.targetTo);
+  return current === target;
+}
+
+/**
+ * Computes the ideal horizontal scrollLeft position inside the navbar capsule so
+ * the active navigation link stays comfortably visible on narrower desktop viewports
+ * without triggering vertical page scroll.
+ */
+export function computeNavPillScrollLeft(params: {
+  containerWidth: number;
+  scrollWidth: number;
+  itemOffsetLeft: number;
+  itemWidth: number;
+}): number {
+  const { containerWidth, scrollWidth, itemOffsetLeft, itemWidth } = params;
+  if (
+    !Number.isFinite(containerWidth) ||
+    !Number.isFinite(scrollWidth) ||
+    scrollWidth <= containerWidth ||
+    containerWidth <= 0
+  ) {
+    return 0;
+  }
+  const maxScrollLeft = Math.max(0, scrollWidth - containerWidth);
+  const centered = itemOffsetLeft + itemWidth / 2 - containerWidth / 2;
+  return Math.round(Math.max(0, Math.min(maxScrollLeft, centered)));
+}
+
+export const DEFAULT_VIEWER_PRELOAD_MARGIN_PX = 360;
+
+/**
+ * Determines whether the heavy Three.js fleet viewer should initialize now
+ * (only when directly targeted by URL hash or approaching/within the viewport)
+ * so initial route transitions to /frota remain instantaneous.
+ */
+export function shouldInitializeFleetViewer3D(params: {
+  hasHashTarget: boolean;
+  rectTop: number;
+  viewportHeight: number;
+  preloadMarginPx?: number;
+}): boolean {
+  if (params.hasHashTarget) {
+    return true;
+  }
+
+  const { rectTop, viewportHeight, preloadMarginPx = DEFAULT_VIEWER_PRELOAD_MARGIN_PX } = params;
+  if (
+    !Number.isFinite(rectTop) ||
+    !Number.isFinite(viewportHeight) ||
+    viewportHeight <= 0
+  ) {
+    return true;
+  }
+
+  const safeMargin = Number.isFinite(preloadMarginPx)
+    ? Math.max(0, Math.min(1200, preloadMarginPx))
+    : DEFAULT_VIEWER_PRELOAD_MARGIN_PX;
+
+  return rectTop <= viewportHeight + safeMargin;
+}
+
+/**
+ * Resolves instantaneous scroll behavior ('instant') for navbar section anchors
+ * and repeated route-top clicks so navigation responds without smooth-scroll lag.
+ */
+export function resolveAnchorScrollBehavior(): ScrollBehavior {
+  return 'instant';
+}
+
 

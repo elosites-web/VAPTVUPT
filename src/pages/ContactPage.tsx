@@ -34,7 +34,7 @@ export const ContactPage: React.FC = () => {
       </RevealSection>
 
       {/* Main Contact Section */}
-      <RevealSection className="py-16 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800">
+      <RevealSection id="canais-contato" className="py-16 bg-white dark:bg-[#141416] border-b border-slate-200 dark:border-neutral-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
             
@@ -47,7 +47,10 @@ export const ContactPage: React.FC = () => {
             <div className="lg:col-span-5 space-y-6">
               
               {/* Central de Atendimento / Telefones */}
-              <div className="p-6 rounded-2xl bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 shadow-sm space-y-4">
+              <div
+                id="telefones"
+                className="scroll-mt-[calc(var(--header-height,76px)+16px)] p-6 rounded-2xl bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 shadow-sm space-y-4"
+              >
                 <div className="flex items-center gap-3">
                   <div className="p-3 rounded-xl bg-red-100 dark:bg-red-950/80 text-[#B43034] border border-red-200 dark:border-red-900/60">
                     <Phone className="w-6 h-6" />
